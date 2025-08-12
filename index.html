@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  </head>
+  <body>
+    <h1>Supabase</h1>
+    <div id="history"></div>
+    <input type="button" value="create" id="create_btn" />
+
+    <script>
+  const supabaseUrl = "https://khcwotvaqjzggxpuglrk.supabase.co";
+  const supabaseKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtoY3dvdHZhcWp6Z2d4cHVnbHJrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTQ5MDQ5MjUsImV4cCI6MjA3MDQ4MDkyNX0.gx2rEn_5dLZn5nwictrOYKaWNEMqNBpLXqAIEZ6x5D8";
+  const client = supabase.createClient(supabaseUrl, supabaseKey);
+
+  window.addEventListener("error", (e) => console.error("global error:", e.message));
+
+  const esc = (v) =>
+    String(v ?? "")
+      .replaceAll("&","&amp;").replaceAll("<","&lt;")
+      .replaceAll(">","&gt;").replaceAll('"',"&quot;")
+      .replaceAll("'","&#39;");
+  const toNum  = (v, d=0) => Number.isFinite(Number(v)) ? Number(v) : d;
+  const toBool = (v) => ["y","yes","true","1"].includes(String(v??"").trim().toLowerCase());
+
+function parseTimeInput(s) {
+    if (!s || !s.trim()) return new Date();
+    let t = s.trim();
+    t = t.replace(/\./g, "-").replace(/\//g, "-"); 
+    t = t.replace(/^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})$/, "$1T$2");
+    t = t.replace(/^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})$/, "$1T$2");
+    if (/^\d{4}-\d{2}-\d{2}$/.test(t)) t += "T00:00:00";
+    const d = new Date(t);
+    if (isNaN(d.getTime())) {
+      throw new Error("시간 형식은 YYYY-MM-DD 또는 YYYY-MM-DD HH:mm 로 입력해주세요.");
+    }
+    return d;
+  }
+
+function formatRelativeTime(dateString) {
+        const now = new Date();
+        const target = new Date(dateString);
+        const diffMs = now - target;
+        const diffMinutes = Math.floor(diffMs / (1000 * 60));
+        const diffHours = Math.floor(diffMinutes / 60);
+
+        if (diffHours < 24) {
+          const hours = diffHours;
+          const minutes = diffMinutes % 60;
+          if (hours > 0) {
+            return `${hours}시간 ${minutes}분 전`;
+          } else {
+            return `${minutes}분 전`;
+          }
+        } else {
+          return target.toISOString().slice(0, 10);
+        }
+      }
+
+      
+      async function refreshHistory() {
+        const listEl = document.getElementById("history");
+        listEl.innerHTML = "Loading...";
+
+        const { data, error } = await client
+          .from("page")
+          .select("*")
+          .order("id", { ascending: false });
+
+        if (error) {
+          listEl.innerHTML = "불러오기 실패: " + error.message;
+          return;
+        }
+
+        if (!data || data.length === 0) {
+          listEl.innerHTML = "데이터가 없습니다.";
+          return;
+        }
+
+        listEl.innerHTML = `<ul>${
+          data.map(row => {
+            const timeValue = row.time || row.created_at;
+            const timeDisplay = timeValue ? formatRelativeTime(timeValue) : "(시간 없음)";
+            return `<li>
+              <strong>${esc(row.title)}</strong>
+              <small> - ${timeDisplay}</small>
+            </li>`;
+          }).join("")
+        }</ul>`;
+      }
+      async function recordHandler() {
+        console.log("create_btn clicked");
+
+      const category      = prompt("category?");
+      const title         = prompt("title?");
+      if (!title) return;
+
+      const author        = prompt("author?");
+      const timeInput     = prompt("time? (비우면 지금 시간)");
+      const viewsInput    = prompt("views? (숫자, 기본 0)");
+      const likesInput    = prompt("likes? (숫자, 기본 0)");
+      const commentsInput = prompt("comments? (숫자, 기본 0)");
+      const isHotInput    = prompt("isHot? (true/false 또는 y/n, 기본 false)");
+
+      let timeISO;
+    try {
+      timeISO = parseTimeInput(timeInput).toISOString();
+    } catch (e) {
+      alert(e.message);
+      return;
+    }
+
+
+      const row = {
+        category: category ?? null,
+        title,
+        author: author ?? null,
+        views: toNum(viewsInput, 0),
+        likes: toNum(likesInput, 0),
+        comments: toNum(commentsInput, 0),
+        isHot: toBool(isHotInput),
+        time: timeISO
+      };
+
+       const { error } = await client.from("page").insert([row]);
+    if (error) { alert("저장 실패: " + error.message); return; }
+    alert("저장 성공!");
+    refreshHistory();
+  }
+
+  document.getElementById("create_btn").addEventListener("click", recordHandler);
+  refreshHistory();
+</script>
+
+  </body>
+</html>
